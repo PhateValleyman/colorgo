@@ -8,6 +8,7 @@ import (
 
 var colorizers = map[string]pipeline.LineProcessor{
 	"build": buildOrTest,
+	"install": buildOrTest,
 	"test":  buildOrTest,
 }
 
