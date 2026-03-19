@@ -7,9 +7,8 @@ import (
 )
 
 var colorizers = map[string]pipeline.LineProcessor{
-	"build": buildOrTest,
-	"install": buildOrTest,
-	"test":  buildOrTest,
+	"build": buildOrInstall,
+	"install": buildOrInstall,
 }
 
 func main() {
