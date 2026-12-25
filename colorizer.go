@@ -8,13 +8,13 @@ import (
 )
 
 // Match Go source diagnostics with optional column numbers and Windows drive paths.
-var buildRE = regexp.MustCompile(`^(.+?\.go):([0-9]+)(?::([0-9]+))?:(.*)$`)
+var buildRE = regexp.MustCompile(`^(.+?\\.go):([0-9]+)(?::([0-9]+))?:(.*)$`)
 
 func colorizeDiagnostic(line string) string {
 	body, ending := splitLineEnding(line)
 	matches := buildRE.FindStringSubmatch(body)
 	if len(matches) == 0 {
-		return colorizeStatus(body) + ending
+		return colorizeGoBuildLine(colorizeStatus(body)) + ending
 	}
 
 	location := matches[2]
@@ -34,6 +34,31 @@ func colorizeDiagnostic(line string) string {
 		message = sgrBoldRed(message)
 	}
 	return sgrBoldBlue(matches[1]) + ":" + sgrBoldRed(location) + ":" + message + ending
+}
+
+func colorizeGoBuildLine(line string) string {
+	switch {
+	case strings.HasPrefix(line, "packagefile "):
+		if name, path, ok := strings.Cut(strings.TrimPrefix(line, "packagefile "), " path="); ok {
+			return sgrBoldCyan("packagefile") + " " + sgrBoldGreen(name) + " path=" + sgrBoldBlue(path)
+		}
+		return sgrBoldCyan("packagefile") + strings.TrimPrefix(line, "packagefile")
+	case strings.HasPrefix(line, "modinfo "):
+		return sgrBoldMagenta("modinfo") + strings.TrimPrefix(line, "modinfo")
+	case strings.HasPrefix(line, "mkdir -p "),
+		strings.HasPrefix(line, "cd "),
+		strings.HasPrefix(line, "mv "),
+		strings.HasPrefix(line, "rm -rf "):
+		command, rest, _ := strings.Cut(line, " ")
+		return sgrBoldGreen(command) + " " + sgrBoldBlue(rest)
+	case strings.HasPrefix(line, "GOROOT="):
+		if index := strings.Index(line, " "); index > 0 {
+			return sgrBoldYellow(line[:index]) + line[index:]
+		}
+		return sgrBoldYellow(line)
+	default:
+		return line
+	}
 }
 
 func splitLineEnding(line string) (string, string) {
