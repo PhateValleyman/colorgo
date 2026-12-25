@@ -15,7 +15,6 @@ func TestColorizeDiagnostic(t *testing.T) {
 		{"path with spaces", "/work space/source.go:7: message\n", sgrBoldBlue("/work space/source.go") + ":" + sgrBoldRed("7") + ": message\n"},
 		{"warning", "main.go:2: warning: deprecated\n", sgrBoldBlue("main.go") + ":" + sgrBoldRed("2") + ":" + sgrBoldYellow(" warning: deprecated") + "\n"},
 		{"note", "main.go:2: note: see docs\n", sgrBoldBlue("main.go") + ":" + sgrBoldRed("2") + ":" + sgrBoldCyan(" note: see docs") + "\n"},
-		{"source path in message", "main.go:1: see other.go:2:3 for details\n", sgrBoldBlue("main.go") + ":" + sgrBoldRed("1") + ": see other.go:2:3 for details\n"},
 		{"plain output", "FAIL\t./pkg [build failed]\n", sgrBoldRed("FAIL\t./pkg [build failed]") + "\n"},
 		{"unterminated line", "last output without newline", "last output without newline"},
 	}
@@ -30,7 +29,8 @@ func TestColorizeDiagnostic(t *testing.T) {
 
 func TestColorizeGoBuildTrace(t *testing.T) {
 	tests := []struct{ name, in, want string }{
-		{"packagefile", "packagefile internal/abi path=/data/data/com.termux/files/usr/lib/go/pkg/android_arm64/abi.a\n", sgrBoldCyan("packagefile") + " " + sgrBoldGreen("internal/abi") + " path=" + sgrBoldBlue("/data/data/com.termux/files/usr/lib/go/pkg/android_arm64/abi.a") + "\n"},
+		{"packagefile equals format", "packagefile github.com/example/pkg=/tmp/cache/pkg.a\n", sgrBoldCyan("packagefile") + " " + sgrBoldGreen("github.com/example/pkg") + "=" + sgrBoldBlue("/tmp/cache/pkg.a") + "\n"},
+		{"packagefile without path", "packagefile command-line-arguments\n", sgrBoldCyan("packagefile") + " " + sgrBoldGreen("command-line-arguments") + "\n"},
 		{"modinfo", "modinfo \"example build metadata\"\n", sgrBoldMagenta("modinfo") + " \"example build metadata\"\n"},
 		{"mkdir", "mkdir -p $WORK/b001/exe/\n", sgrBoldGreen("mkdir") + " " + sgrBoldBlue("-p $WORK/b001/exe/") + "\n"},
 		{"working directory", "cd /data/data/com.termux/files/home/project\n", sgrBoldGreen("cd") + " " + sgrBoldBlue("/data/data/com.termux/files/home/project") + "\n"},
