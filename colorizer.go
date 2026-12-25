@@ -3,12 +3,15 @@ package main
 import (
 	"bufio"
 	"io"
+	"path"
 	"regexp"
 	"strings"
 )
 
 // Match Go source diagnostics with optional column numbers and Windows drive paths.
 var buildRE = regexp.MustCompile(`^(.+?\.go):([0-9]+)(?::([0-9]+))?:(.*)$`)
+var shellTokenRE = regexp.MustCompile(`\s+|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s]+`)
+var elapsedPrefixRE = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?s)( # )`)
 
 func colorizeDiagnostic(line string) string {
 	body, ending := splitLineEnding(line)
@@ -53,13 +56,180 @@ func colorizeGoBuildLine(line string) string {
 		command, rest, _ := strings.Cut(line, " ")
 		return sgrBoldGreen(command) + " " + sgrBoldBlue(rest)
 	case strings.HasPrefix(line, "GOROOT="):
-		if index := strings.Index(line, " "); index > 0 {
-			return sgrBoldYellow(line[:index]) + line[index:]
-		}
-		return sgrBoldYellow(line)
+		return colorizeShellCommand(line)
 	default:
+		return colorizeShellCommand(line)
+	}
+}
+
+// colorizeShellCommand highlights recognized Go -x shell trace commands without
+// changing spacing, quoting, arguments, or unrecognized output.
+func colorizeShellCommand(line string) string {
+	prefix := ""
+	commandLine := line
+	if match := elapsedPrefixRE.FindStringIndex(line); match != nil {
+		prefix = sgrBoldCyan(line[:match[1]])
+		commandLine = line[match[1]:]
+	}
+	if strings.HasPrefix(commandLine, "# ") {
+		commandLine = strings.TrimPrefix(commandLine, "# ")
+		prefix += "# "
+	}
+
+	indices := shellTokenRE.FindAllStringIndex(commandLine, -1)
+	if len(indices) == 0 {
 		return line
 	}
+	var words []int
+	for i, span := range indices {
+		if !isWhitespace(commandLine[span[0]:span[1]]) {
+			words = append(words, i)
+		}
+	}
+	if len(words) == 0 {
+		return line
+	}
+
+	commandWord := -1
+	for _, tokenIndex := range words {
+		token := commandLine[indices[tokenIndex][0]:indices[tokenIndex][1]]
+		if isShellAssignment(token) {
+			continue
+		}
+		commandWord = tokenIndex
+		break
+	}
+
+	commandName := ""
+	if commandWord >= 0 {
+		commandName = path.Base(unquoteShellToken(commandLine[indices[commandWord][0]:indices[commandWord][1]]))
+	}
+	recognized := isGoTraceCommand(commandName)
+	if commandWord < 0 {
+		recognized = true // Standalone environment assignments such as WORK=/tmp/...
+	}
+	if !recognized {
+		return line
+	}
+
+	subcommandWord := -1
+	if commandName == "git" || commandName == "go" {
+		for _, tokenIndex := range words {
+			if tokenIndex <= commandWord {
+				continue
+			}
+			token := commandLine[indices[tokenIndex][0]:indices[tokenIndex][1]]
+			if isShellAssignment(token) || strings.HasPrefix(token, "-") {
+				continue
+			}
+			subcommandWord = tokenIndex
+			break
+		}
+	}
+
+	var out strings.Builder
+	out.Grow(len(line) + 64)
+	out.WriteString(prefix)
+	for i, span := range indices {
+		token := commandLine[span[0]:span[1]]
+		if isWhitespace(token) {
+			out.WriteString(token)
+			continue
+		}
+		switch {
+		case i == commandWord:
+			out.WriteString(sgrBoldGreen(token))
+		case i == subcommandWord:
+			out.WriteString(sgrBoldCyan(token))
+		case isShellAssignment(token):
+			out.WriteString(colorizeAssignment(token))
+		case isShellOperator(token):
+			out.WriteString(sgrBoldMagenta(token))
+		case strings.HasPrefix(token, "-"):
+			out.WriteString(sgrBoldYellow(token))
+		case looksLikePath(unquoteShellToken(token)):
+			out.WriteString(sgrBoldBlue(token))
+		default:
+			out.WriteString(token)
+		}
+	}
+	return out.String()
+}
+
+func isGoTraceCommand(name string) bool {
+	switch name {
+	case "git", "go", "compile", "asm", "link", "buildid",
+		"mkdir", "cd", "mv", "rm", "cat", "cp", "ar", "ranlib",
+		"gcc", "clang", "env":
+		return true
+	default:
+		return false
+	}
+}
+
+func isShellAssignment(token string) bool {
+	if strings.HasPrefix(token, "-") || token == "" {
+		return false
+	}
+	key, _, ok := strings.Cut(token, "=")
+	if !ok || key == "" {
+		return false
+	}
+	for _, r := range key {
+		if !(r == '_' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+func colorizeAssignment(token string) string {
+	key, value, ok := strings.Cut(token, "=")
+	if !ok {
+		return sgrBoldYellow(token)
+	}
+	colored := sgrBoldYellow(key + "=")
+	if value != "" && looksLikePath(unquoteShellToken(value)) {
+		return colored + sgrBoldBlue(value)
+	}
+	if value != "" {
+		return colored + value
+	}
+	return colored
+}
+
+func isShellOperator(token string) bool {
+	switch token {
+	case ">", ">>", "<", "<<", "2>", "2>>", ">&", "2>&1", "|", "||", "&&":
+		return true
+	default:
+		return false
+	}
+}
+
+func looksLikePath(token string) bool {
+	return strings.HasPrefix(token, "/") ||
+		strings.HasPrefix(token, "./") ||
+		strings.HasPrefix(token, "../") ||
+		strings.HasPrefix(token, "$WORK") ||
+		strings.Contains(token, "/") ||
+		strings.HasSuffix(token, ".a") ||
+		strings.HasSuffix(token, ".o") ||
+		strings.HasSuffix(token, ".go")
+}
+
+func unquoteShellToken(token string) string {
+	if len(token) >= 2 {
+		if (token[0] == '"' && token[len(token)-1] == '"') ||
+			(token[0] == '\'' && token[len(token)-1] == '\'') {
+			return token[1 : len(token)-1]
+		}
+	}
+	return token
+}
+
+func isWhitespace(token string) bool {
+	return strings.TrimSpace(token) == ""
 }
 
 func splitLineEnding(line string) (string, string) {
