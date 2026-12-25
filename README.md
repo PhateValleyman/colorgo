@@ -4,10 +4,10 @@
 
 ## Requirements and installation
 
-Go 1.18 or newer is required. Install the latest published version with:
+Go 1.19.3 or newer is required. Install the latest version with:
 
 ```sh
-go install -trimpath github.com/PhateValleyman/colorgo@latest
+go install github.com/PhateValleyman/colorgo@latest
 ```
 
 Make sure Go's install directory (usually `$(go env GOPATH)/bin`) is on your `PATH`.
