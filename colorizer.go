@@ -109,11 +109,20 @@ func colorizeShellCommand(line string) string {
 	subcommandWord := -1
 	toolActionWord := -1
 	if commandName == "git" || commandName == "go" {
+		skipNext := false
 		for _, tokenIndex := range words {
 			if tokenIndex <= commandWord {
 				continue
 			}
-			token := commandLine[indices[tokenIndex][0]:indices[tokenIndex][1]]
+			token := unquoteShellToken(commandLine[indices[tokenIndex][0]:indices[tokenIndex][1]])
+			if skipNext {
+				skipNext = false
+				continue
+			}
+			if commandName == "git" && (token == "-c" || token == "-C" || token == "--git-dir" || token == "--work-tree") {
+				skipNext = true
+				continue
+			}
 			if isShellAssignment(token) || strings.HasPrefix(token, "-") {
 				continue
 			}
