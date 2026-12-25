@@ -34,8 +34,16 @@ func TestColorizeGoBuildTrace(t *testing.T) {
 		{"modinfo", "modinfo \"example build metadata\"\n", sgrBoldMagenta("modinfo") + " \"example build metadata\"\n"},
 		{"mkdir", "mkdir -p $WORK/b001/exe/\n", sgrBoldGreen("mkdir") + " " + sgrBoldBlue("-p $WORK/b001/exe/") + "\n"},
 		{"working directory", "cd /data/data/com.termux/files/home/project\n", sgrBoldGreen("cd") + " " + sgrBoldBlue("/data/data/com.termux/files/home/project") + "\n"},
-		{"linker environment", "GOROOT='' /data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link -o app\n", sgrBoldYellow("GOROOT=''") + " /data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link -o app\n"},
+		{"linker environment", "GOROOT='' /data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link -o app\n", sgrBoldYellow("GOROOT=''") + " " + sgrBoldGreen("/data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link") + " " + sgrBoldYellow("-o") + " app\n"},
+		{"git status", "git status --porcelain\n", sgrBoldGreen("git") + " " + sgrBoldCyan("status") + " " + sgrBoldYellow("--porcelain") + "\n"},
+		{"git log with flags", "git log --format=%H:%ct -1\n", sgrBoldGreen("git") + " " + sgrBoldCyan("log") + " " + sgrBoldYellow("--format=%H:%ct") + " " + sgrBoldYellow("-1") + "\n"},
+		{"go tool buildid", "go tool buildid ./bin/colorgo\n", sgrBoldGreen("go") + " " + sgrBoldCyan("tool") + " " + sgrBoldYellow("buildid") + " " + sgrBoldBlue("./bin/colorgo") + "\n"},
+		{"compiler invocation", "/opt/go/pkg/tool/android_arm64/compile -o $WORK/b001/_pkg_.a ./main.go\n", sgrBoldGreen("/opt/go/pkg/tool/android_arm64/compile") + " " + sgrBoldYellow("-o") + " " + sgrBoldBlue("$WORK/b001/_pkg_.a") + " " + sgrBoldBlue("./main.go") + "\n"},
+		{"shell redirection", "cat > /tmp/importcfg.link << 'EOF'\n", sgrBoldGreen("cat") + " " + sgrBoldMagenta(">") + " " + sgrBoldBlue("/tmp/importcfg.link") + " " + sgrBoldMagenta("<<") + " 'EOF'\n"},
+		{"elapsed shell trace", "0.010s # cd /tmp/project\n", sgrBoldCyan("0.010s # ") + sgrBoldGreen("cd") + " " + sgrBoldBlue("/tmp/project") + "\n"},
+		{"standalone environment", "WORK=/data/local/tmp/go-build\n", sgrBoldYellow("WORK=") + sgrBoldBlue("/data/local/tmp/go-build") + "\n"},
 		{"unknown trace preserved", "compile: unknown output\n", "compile: unknown output\n"},
+		{"unknown shell command preserved", "python script.py\n", "python script.py\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
