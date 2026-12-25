@@ -1,26 +1,59 @@
 # colorgo
-`colorgo` is a wrapper to `go` command that colorizes output from `go build` and `go install`.
 
-# Installation
-```
-go get -u github.com/PhateValleyman/colorgo
+`colorgo` wraps the Go command and highlights compiler diagnostics, Go build trace output, and test results. It supports `go build`, `go test`, and `go install`; all other Go subcommands are passed through unchanged, including arguments, stdin, output streams, and exit status.
+
+## Requirements and installation
+
+Go 1.18 or newer is required. Install the latest published version with:
+
+```sh
+go install -trimpath github.com/PhateValleyman/colorgo@latest
 ```
 
-# Usage
-```bash
-colorgo build
+Make sure Go's install directory (usually `$(go env GOPATH)/bin`) is on your `PATH`.
+
+## Usage
+
+```sh
+colorgo build ./...
+colorgo build -v -x ./...
+colorgo test ./...
+colorgo test -json ./...
+colorgo install ./cmd/...
+colorgo env
 ```
 
-# alias
-`colorgo` changes nothing to sub-commands other than `go build` and  `go install`. So you can optionally define alias in your shell conf so that `go build` and  `go install` always prints colorized error message:
+Interactive output uses bold blue source paths and filesystem paths, red line/column locations and errors, yellow warnings and skipped tests, cyan build metadata, green build commands and successful test results, and magenta module metadata. Verbose Go build traces also highlight recognized shell commands and their arguments: Git operations, `go tool` subcommands, compiler/assembler/linker/build-ID tools, filesystem commands, environment assignments, options, paths, and shell redirections. Original spacing and quoting are preserved, and unknown commands or output are passed through unchanged. `go test -json` is passed through without color changes so its output remains machine-readable.
 
-bash: `~/.bashrc`
+Color is detected independently for stdout and stderr and is enabled only for terminal streams. On Linux and Android, terminal detection uses `TIOCGWINSZ`, so character devices such as `/dev/null` are not mistaken for terminals. Set `NO_COLOR=1` to disable colors, `FORCE_COLOR=1` to force ANSI output (including redirected output), or `CLICOLOR=0` to disable colors. `NO_COLOR` and `CLICOLOR=0` take precedence over force-color variables. `TERM=dumb` disables automatic color detection.
+
+The wrapper returns the underlying `go` command's exit status, so failed builds and tests remain failures in scripts and CI.
+
+## Build targets
+
+```sh
+make test
+make native
+make redmi   # Android ARM64
+make server  # Linux ARMv5
 ```
+
+The cross-build targets use Go's pure-Go toolchain and do not require an external C cross-compiler. Build outputs are written under `./bin/`.
+
+## Optional shell aliases
+
+Bash (`~/.bashrc`):
+
+```sh
 alias go=colorgo
 ```
 
-fish-shell: `~/.config/fish/config.fish`
-```
+Fish (`~/.config/fish/config.fish`):
+
+```fish
 alias go colorgo
 ```
 
+## License
+
+[BSD 3-Clause License](http://opensource.org/licenses/BSD-3-Clause)

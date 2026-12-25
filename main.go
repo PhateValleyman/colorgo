@@ -1,31 +1,155 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"io"
 	"os"
-
-	"github.com/songgao/go.pipeline"
+	"os/exec"
+	"sync"
 )
 
-var colorizers = map[string]pipeline.LineProcessor{
-	"build": buildOrInstall,
-	"install": buildOrInstall,
+func main() {
+	os.Exit(run(os.Args[1:]))
 }
 
-func main() {
-	var p *pipeline.Pipeline
+func run(args []string) int {
+	cmd := exec.Command("go", args...)
+	cmd.Stdin = os.Stdin
 
-	if len(os.Args) == 1 {
-		p = pipeline.StartPipelineWithCommand("go")
-	} else {
-		args := make([]interface{}, len(os.Args[1:]))
-		for i, v := range os.Args[1:] {
-			args[i] = v
+	if !isColorizingCommand(args) {
+		return runDirect(cmd)
+	}
+
+	colorStdout := colorEnabled(os.Stdout)
+	colorStderr := colorEnabled(os.Stderr)
+	if !colorStdout && !colorStderr {
+		return runDirect(cmd)
+	}
+
+	var stdout, stderr io.ReadCloser
+	var err error
+	if colorStdout {
+		stdout, err = cmd.StdoutPipe()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "colorgo: cannot capture go stdout: %v\n", err)
+			return 1
 		}
-		p = pipeline.StartPipelineWithCommand("go", args...).ChainLineProcessor(colorizers[os.Args[1]], colorizers[os.Args[1]])
+	} else {
+		cmd.Stdout = os.Stdout
 	}
-	p.PrintAll()
-	errs := p.Errors()
-	if len(errs) > 0 {
-		os.Exit(1)
+	if colorStderr {
+		stderr, err = cmd.StderrPipe()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "colorgo: cannot capture go stderr: %v\n", err)
+			return 1
+		}
+	} else {
+		cmd.Stderr = os.Stderr
 	}
+
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintf(os.Stderr, "colorgo: cannot run go: %v\n", err)
+		return 127
+	}
+
+	var readers sync.WaitGroup
+	var outputErrors [2]error
+	if colorStdout {
+		readers.Add(1)
+		go func() {
+			defer readers.Done()
+			outputErrors[0] = processOutput(stdout, os.Stdout)
+		}()
+	}
+	if colorStderr {
+		readers.Add(1)
+		go func() {
+			defer readers.Done()
+			outputErrors[1] = processOutput(stderr, os.Stderr)
+		}()
+	}
+
+	// Drain both pipes before Wait to avoid deadlocks on large child output.
+	readers.Wait()
+	waitErr := cmd.Wait()
+	for _, outputErr := range outputErrors {
+		if outputErr != nil {
+			fmt.Fprintf(os.Stderr, "colorgo: writing go output: %v\n", outputErr)
+			return 1
+		}
+	}
+	if waitErr != nil {
+		return commandExitCode(waitErr)
+	}
+	return 0
+}
+
+func runDirect(cmd *exec.Cmd) int {
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return commandExitCode(err)
+	}
+	return 0
+}
+
+func isColorizingCommand(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "build", "test", "install":
+		// Preserve machine-readable output byte-for-byte.
+		for _, arg := range args[1:] {
+			if arg == "-json" || arg == "-json=true" {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+func colorEnabled(file *os.File) bool {
+	// NO_COLOR takes precedence over force-color variables.
+	if os.Getenv("NO_COLOR") != "" || os.Getenv("CLICOLOR") == "0" {
+		return false
+	}
+	if forceColor(os.Getenv("FORCE_COLOR")) || forceColor(os.Getenv("CLICOLOR_FORCE")) {
+		return true
+	}
+	if os.Getenv("TERM") == "dumb" || !isTerminal(file) {
+		return false
+	}
+	if os.PathSeparator == '\\' && os.Getenv("WT_SESSION") == "" &&
+		os.Getenv("ANSICON") == "" && os.Getenv("ConEmuANSI") != "ON" &&
+		os.Getenv("TERM") == "" {
+		return false
+	}
+	return true
+}
+
+func forceColor(value string) bool {
+	return value != "" && value != "0"
+}
+
+func commandExitCode(err error) int {
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		if code := exitErr.ExitCode(); code >= 0 {
+			return code
+		}
+		return 1
+	}
+	fmt.Fprintf(os.Stderr, "colorgo: %v\n", err)
+	return 127
+}
+
+func processOutput(in io.Reader, out io.Writer) error {
+	if closer, ok := in.(io.Closer); ok {
+		defer closer.Close()
+	}
+	return colorizeStream(in, out)
 }
