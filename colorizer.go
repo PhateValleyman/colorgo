@@ -49,12 +49,6 @@ func colorizeGoBuildLine(line string) string {
 		return sgrBoldCyan("packagefile") + " " + sgrBoldGreen(record)
 	case strings.HasPrefix(line, "modinfo "):
 		return sgrBoldMagenta("modinfo") + strings.TrimPrefix(line, "modinfo")
-	case strings.HasPrefix(line, "mkdir -p "),
-		strings.HasPrefix(line, "cd "),
-		strings.HasPrefix(line, "mv "),
-		strings.HasPrefix(line, "rm -rf "):
-		command, rest, _ := strings.Cut(line, " ")
-		return sgrBoldGreen(command) + " " + sgrBoldBlue(rest)
 	case strings.HasPrefix(line, "GOROOT="):
 		return colorizeShellCommand(line)
 	default:
@@ -113,6 +107,7 @@ func colorizeShellCommand(line string) string {
 	}
 
 	subcommandWord := -1
+	toolActionWord := -1
 	if commandName == "git" || commandName == "go" {
 		for _, tokenIndex := range words {
 			if tokenIndex <= commandWord {
@@ -122,7 +117,13 @@ func colorizeShellCommand(line string) string {
 			if isShellAssignment(token) || strings.HasPrefix(token, "-") {
 				continue
 			}
-			subcommandWord = tokenIndex
+			if subcommandWord == -1 {
+				subcommandWord = tokenIndex
+				continue
+			}
+			if commandName == "go" && unquoteShellToken(commandLine[indices[subcommandWord][0]:indices[subcommandWord][1]]) == "tool" {
+				toolActionWord = tokenIndex
+			}
 			break
 		}
 	}
@@ -141,6 +142,8 @@ func colorizeShellCommand(line string) string {
 			out.WriteString(sgrBoldGreen(token))
 		case i == subcommandWord:
 			out.WriteString(sgrBoldCyan(token))
+		case i == toolActionWord:
+			out.WriteString(sgrBoldYellow(token))
 		case isShellAssignment(token):
 			out.WriteString(colorizeAssignment(token))
 		case isShellOperator(token):
