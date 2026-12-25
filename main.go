@@ -70,11 +70,9 @@ func run(args []string) int {
 		}()
 	}
 
-	// Drain both pipes before Wait closes them, so large child output cannot
-	// deadlock and no final unterminated line is lost.
+	// Drain both pipes before Wait to avoid deadlocks on large child output.
 	readers.Wait()
 	waitErr := cmd.Wait()
-
 	for _, outputErr := range outputErrors {
 		if outputErr != nil {
 			fmt.Fprintf(os.Stderr, "colorgo: writing go output: %v\n", outputErr)
@@ -102,6 +100,12 @@ func isColorizingCommand(args []string) bool {
 	}
 	switch args[0] {
 	case "build", "test", "install":
+		// Preserve machine-readable output byte-for-byte.
+		for _, arg := range args[1:] {
+			if arg == "-json" || arg == "-json=true" {
+				return false
+			}
+		}
 		return true
 	default:
 		return false
@@ -109,20 +113,16 @@ func isColorizingCommand(args []string) bool {
 }
 
 func colorEnabled(file *os.File) bool {
+	// NO_COLOR takes precedence over force-color variables.
 	if os.Getenv("NO_COLOR") != "" || os.Getenv("CLICOLOR") == "0" {
 		return false
 	}
 	if forceColor(os.Getenv("FORCE_COLOR")) || forceColor(os.Getenv("CLICOLOR_FORCE")) {
 		return true
 	}
-	if os.Getenv("TERM") == "dumb" {
+	if os.Getenv("TERM") == "dumb" || !isTerminal(file) {
 		return false
 	}
-	if !isTerminal(file) {
-		return false
-	}
-	// Older Windows consoles do not understand ANSI escape sequences. Modern
-	// terminals commonly expose one of these compatibility indicators.
 	if os.PathSeparator == '\\' && os.Getenv("WT_SESSION") == "" &&
 		os.Getenv("ANSICON") == "" && os.Getenv("ConEmuANSI") != "ON" &&
 		os.Getenv("TERM") == "" {
@@ -133,14 +133,6 @@ func colorEnabled(file *os.File) bool {
 
 func forceColor(value string) bool {
 	return value != "" && value != "0"
-}
-
-func isTerminal(file *os.File) bool {
-	if file == nil {
-		return false
-	}
-	info, err := file.Stat()
-	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 func commandExitCode(err error) int {

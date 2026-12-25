@@ -1,13 +1,13 @@
 # colorgo
 
-`colorgo` wraps the Go command and highlights source locations in diagnostics from `go build`, `go test`, and `go install`. Other Go subcommands are passed through unchanged, including their arguments, input, output streams, and exit status.
+`colorgo` wraps the Go command and highlights compiler diagnostics, Go build trace output, and test results. It supports `go build`, `go test`, and `go install`; all other Go subcommands are passed through unchanged, including arguments, stdin, output streams, and exit status.
 
 ## Requirements and installation
 
-Go 1.18 or newer is required. Install the latest published version with:
+Go 1.19.3 or newer is required. Install the latest version with:
 
 ```sh
-go install -trimpath github.com/PhateValleyman/colorgo@latest
+go install github.com/PhateValleyman/colorgo@latest
 ```
 
 Make sure Go's install directory (usually `$(go env GOPATH)/bin`) is on your `PATH`.
@@ -16,13 +16,16 @@ Make sure Go's install directory (usually `$(go env GOPATH)/bin`) is on your `PA
 
 ```sh
 colorgo build ./...
+colorgo build -v -x ./...
 colorgo test ./...
 colorgo test -json ./...
 colorgo install ./cmd/...
 colorgo env
 ```
 
-Only source-location diagnostics from `build`, `test`, and `install` are colored; JSON and other output remain intact. Color is enabled only when the affected output stream is a compatible terminal. Set `NO_COLOR=1` to disable colors or `FORCE_COLOR=1` to force ANSI colors.
+Interactive output uses bold blue source paths and filesystem paths, red line/column locations and errors, yellow warnings and skipped tests, cyan build metadata, green build commands and successful test results, and magenta module metadata. Verbose Go build traces also highlight recognized shell commands and their arguments: Git operations, `go tool` subcommands, compiler/assembler/linker/build-ID tools, filesystem commands, environment assignments, options, paths, and shell redirections. Original spacing and quoting are preserved, and unknown commands or output are passed through unchanged. `go test -json` is passed through without color changes so its output remains machine-readable.
+
+Color is detected independently for stdout and stderr and is enabled only for terminal streams. On Linux and Android, terminal detection uses `TIOCGWINSZ`, so character devices such as `/dev/null` are not mistaken for terminals. Set `NO_COLOR=1` to disable colors, `FORCE_COLOR=1` to force ANSI output (including redirected output), or `CLICOLOR=0` to disable colors. `NO_COLOR` and `CLICOLOR=0` take precedence over force-color variables. `TERM=dumb` disables automatic color detection.
 
 The wrapper returns the underlying `go` command's exit status, so failed builds and tests remain failures in scripts and CI.
 
