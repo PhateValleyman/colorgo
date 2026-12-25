@@ -7,54 +7,40 @@ import (
 )
 
 func TestColorizeDiagnostic(t *testing.T) {
-	tests := []struct {
-		name string
-		in   string
-		want string
-	}{
-		{
-			name: "line only",
-			in:   "./main.go:12: undefined: missing\n",
-			want: sgrBoldBlue("./main.go") + ":" + sgrBoldRed("12") + ": undefined: missing\n",
-		},
-		{
-			name: "line and column",
-			in:   "pkg/source.go:12:4: syntax error\n",
-			want: sgrBoldBlue("pkg/source.go") + ":" + sgrBoldRed("12:4") + ": syntax error\n",
-		},
-		{
-			name: "windows drive path and CRLF",
-			in:   "C:\\work\\source.go:12:4: syntax error\r\n",
-			want: sgrBoldBlue("C:\\work\\source.go") + ":" + sgrBoldRed("12:4") + ": syntax error\r\n",
-		},
-		{
-			name: "path with spaces",
-			in:   "/work space/source.go:7: message\n",
-			want: sgrBoldBlue("/work space/source.go") + ":" + sgrBoldRed("7") + ": message\n",
-		},
-		{
-			name: "source path mentioned in message",
-			in:   "main.go:1: see other.go:2:3 for details\n",
-			want: sgrBoldBlue("main.go") + ":" + sgrBoldRed("1") + ": see other.go:2:3 for details\n",
-		},
-		{
-			name: "plain output unchanged",
-			in:   "FAIL\t./pkg [build failed]\n",
-			want: "FAIL\t./pkg [build failed]\n",
-		},
-		{
-			name: "unterminated line unchanged",
-			in:   "last output without newline",
-			want: "last output without newline",
-		},
+	tests := []struct{ name, in, want string }{
+		{"line only", "./main.go:12: undefined: missing\n", sgrBoldBlue("./main.go") + ":" + sgrBoldRed("12") + ":" + sgrBoldRed(" undefined: missing") + "\n"},
+		{"line and column", "pkg/source.go:12:4: syntax error\n", sgrBoldBlue("pkg/source.go") + ":" + sgrBoldRed("12:4") + ":" + sgrBoldRed(" syntax error") + "\n"},
+		{"windows drive path and CRLF", "C:\\work\\source.go:12:4: syntax error\r\n", sgrBoldBlue("C:\\work\\source.go") + ":" + sgrBoldRed("12:4") + ":" + sgrBoldRed(" syntax error") + "\r\n"},
+		{"path with spaces", "/work space/source.go:7: message\n", sgrBoldBlue("/work space/source.go") + ":" + sgrBoldRed("7") + ": message\n"},
+		{"warning", "main.go:2: warning: deprecated\n", sgrBoldBlue("main.go") + ":" + sgrBoldRed("2") + ":" + sgrBoldYellow(" warning: deprecated") + "\n"},
+		{"note", "main.go:2: note: see docs\n", sgrBoldBlue("main.go") + ":" + sgrBoldRed("2") + ":" + sgrBoldCyan(" note: see docs") + "\n"},
+		{"source path in message", "main.go:1: see other.go:2:3 for details\n", sgrBoldBlue("main.go") + ":" + sgrBoldRed("1") + ": see other.go:2:3 for details\n"},
+		{"plain output", "FAIL\t./pkg [build failed]\n", sgrBoldRed("FAIL\t./pkg [build failed]") + "\n"},
+		{"unterminated line", "last output without newline", "last output without newline"},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := colorizeDiagnostic(tt.in); got != tt.want {
-				t.Fatalf("colorizeDiagnostic() = %q, want %q", got, tt.want)
+				t.Fatalf("got %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestColorizeGoTestStatus(t *testing.T) {
+	cases := map[string]string{
+		"ok\t./pkg\t0.01s":          sgrBoldGreen("ok\t./pkg\t0.01s"),
+		"PASS":                      sgrBoldGreen("PASS"),
+		"--- PASS: TestRun (0.00s)": sgrBoldGreen("--- PASS: TestRun (0.00s)"),
+		"FAIL\t./pkg":               sgrBoldRed("FAIL\t./pkg"),
+		"--- FAIL: TestRun (0.00s)": sgrBoldRed("--- FAIL: TestRun (0.00s)"),
+		"--- SKIP: TestRun (0.00s)": sgrBoldYellow("--- SKIP: TestRun (0.00s)"),
+		"=== RUN   TestRun":         sgrBoldCyan("=== RUN   TestRun"),
+	}
+	for input, want := range cases {
+		if got := colorizeDiagnostic(input); got != want {
+			t.Errorf("colorizeDiagnostic(%q) = %q, want %q", input, got, want)
+		}
 	}
 }
 
@@ -65,21 +51,20 @@ func TestColorizeStreamPreservesLongUnmatchedLine(t *testing.T) {
 		t.Fatalf("colorizeStream() error = %v", err)
 	}
 	if got := output.String(); got != input {
-		t.Fatalf("colorizeStream() changed output: got %d bytes, want %d", len(got), len(input))
+		t.Fatalf("changed output: got %d bytes, want %d", len(got), len(input))
 	}
 }
 
 func TestIsColorizingCommand(t *testing.T) {
-	for _, tt := range []struct {
+	cases := []struct {
 		args []string
 		want bool
 	}{
-		{args: nil, want: false},
-		{args: []string{"version"}, want: false},
-		{args: []string{"build", "./..."}, want: true},
-		{args: []string{"test", "-json", "./..."}, want: true},
-		{args: []string{"install", "./cmd/..."}, want: true},
-	} {
+		{nil, false}, {[]string{"version"}, false}, {[]string{"build", "./..."}, true},
+		{[]string{"test", "-json", "./..."}, false}, {[]string{"test", "-json=true"}, false},
+		{[]string{"test", "./..."}, true}, {[]string{"install", "./cmd/..."}, true},
+	}
+	for _, tt := range cases {
 		if got := isColorizingCommand(tt.args); got != tt.want {
 			t.Errorf("isColorizingCommand(%q) = %t, want %t", tt.args, got, tt.want)
 		}
