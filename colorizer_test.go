@@ -37,6 +37,7 @@ func TestColorizeGoBuildTrace(t *testing.T) {
 		{"linker environment", "GOROOT='' /data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link -o app\n", sgrBoldYellow("GOROOT=''") + " " + sgrBoldGreen("/data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link") + " " + sgrBoldYellow("-o") + " app\n"},
 		{"git status", "git status --porcelain\n", sgrBoldGreen("git") + " " + sgrBoldCyan("status") + " " + sgrBoldYellow("--porcelain") + "\n"},
 		{"git log with flags", "git log --format=%H:%ct -1\n", sgrBoldGreen("git") + " " + sgrBoldCyan("log") + " " + sgrBoldYellow("--format=%H:%ct") + " " + sgrBoldYellow("-1") + "\n"},
+		{"git global config option", "git -c log.showSignature=false log --no-decorate -1\n", sgrBoldGreen("git") + " " + sgrBoldYellow("-c") + " log.showSignature=false " + sgrBoldCyan("log") + " " + sgrBoldYellow("--no-decorate") + " " + sgrBoldYellow("-1") + "\n"},
 		{"go tool buildid", "go tool buildid ./bin/colorgo\n", sgrBoldGreen("go") + " " + sgrBoldCyan("tool") + " " + sgrBoldYellow("buildid") + " " + sgrBoldBlue("./bin/colorgo") + "\n"},
 		{"compiler invocation", "/opt/go/pkg/tool/android_arm64/compile -o $WORK/b001/_pkg_.a ./main.go\n", sgrBoldGreen("/opt/go/pkg/tool/android_arm64/compile") + " " + sgrBoldYellow("-o") + " " + sgrBoldBlue("$WORK/b001/_pkg_.a") + " " + sgrBoldBlue("./main.go") + "\n"},
 		{"shell redirection", "cat > /tmp/importcfg.link << 'EOF'\n", sgrBoldGreen("cat") + " " + sgrBoldMagenta(">") + " " + sgrBoldBlue("/tmp/importcfg.link") + " " + sgrBoldMagenta("<<") + " 'EOF'\n"},
