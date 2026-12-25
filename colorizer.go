@@ -8,7 +8,7 @@ import (
 )
 
 // Match Go source diagnostics with optional column numbers and Windows drive paths.
-var buildRE = regexp.MustCompile(`^(.+?\\.go):([0-9]+)(?::([0-9]+))?:(.*)$`)
+var buildRE = regexp.MustCompile(`^(.+?\.go):([0-9]+)(?::([0-9]+))?:(.*)$`)
 
 func colorizeDiagnostic(line string) string {
 	body, ending := splitLineEnding(line)
@@ -39,10 +39,11 @@ func colorizeDiagnostic(line string) string {
 func colorizeGoBuildLine(line string) string {
 	switch {
 	case strings.HasPrefix(line, "packagefile "):
-		if name, path, ok := strings.Cut(strings.TrimPrefix(line, "packagefile "), " path="); ok {
-			return sgrBoldCyan("packagefile") + " " + sgrBoldGreen(name) + " path=" + sgrBoldBlue(path)
+		record := strings.TrimPrefix(line, "packagefile ")
+		if name, path, ok := strings.Cut(record, "="); ok {
+			return sgrBoldCyan("packagefile") + " " + sgrBoldGreen(name) + "=" + sgrBoldBlue(path)
 		}
-		return sgrBoldCyan("packagefile") + strings.TrimPrefix(line, "packagefile")
+		return sgrBoldCyan("packagefile") + " " + sgrBoldGreen(record)
 	case strings.HasPrefix(line, "modinfo "):
 		return sgrBoldMagenta("modinfo") + strings.TrimPrefix(line, "modinfo")
 	case strings.HasPrefix(line, "mkdir -p "),
