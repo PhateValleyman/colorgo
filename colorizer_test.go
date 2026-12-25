@@ -32,7 +32,7 @@ func TestColorizeGoBuildTrace(t *testing.T) {
 		{"packagefile equals format", "packagefile github.com/example/pkg=/tmp/cache/pkg.a\n", sgrBoldCyan("packagefile") + " " + sgrBoldGreen("github.com/example/pkg") + "=" + sgrBoldBlue("/tmp/cache/pkg.a") + "\n"},
 		{"packagefile without path", "packagefile command-line-arguments\n", sgrBoldCyan("packagefile") + " " + sgrBoldGreen("command-line-arguments") + "\n"},
 		{"modinfo", "modinfo \"example build metadata\"\n", sgrBoldMagenta("modinfo") + " \"example build metadata\"\n"},
-		{"mkdir", "mkdir -p $WORK/b001/exe/\n", sgrBoldGreen("mkdir") + " " + sgrBoldBlue("-p $WORK/b001/exe/") + "\n"},
+		{"mkdir", "mkdir -p $WORK/b001/exe/\n", sgrBoldGreen("mkdir") + " " + sgrBoldYellow("-p") + " " + sgrBoldBlue("$WORK/b001/exe/") + "\n"},
 		{"working directory", "cd /data/data/com.termux/files/home/project\n", sgrBoldGreen("cd") + " " + sgrBoldBlue("/data/data/com.termux/files/home/project") + "\n"},
 		{"linker environment", "GOROOT='' /data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link -o app\n", sgrBoldYellow("GOROOT=''") + " " + sgrBoldGreen("/data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link") + " " + sgrBoldYellow("-o") + " app\n"},
 		{"git status", "git status --porcelain\n", sgrBoldGreen("git") + " " + sgrBoldCyan("status") + " " + sgrBoldYellow("--porcelain") + "\n"},
