@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 )
@@ -68,5 +69,33 @@ func TestIsColorizingCommand(t *testing.T) {
 		if got := isColorizingCommand(tt.args); got != tt.want {
 			t.Errorf("isColorizingCommand(%q) = %t, want %t", tt.args, got, tt.want)
 		}
+	}
+}
+
+
+func TestColorEnabledEnvironmentPrecedence(t *testing.T) {
+	file, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+
+	t.Setenv("NO_COLOR", "1")
+	t.Setenv("CLICOLOR", "")
+	t.Setenv("FORCE_COLOR", "1")
+	t.Setenv("CLICOLOR_FORCE", "")
+	if colorEnabled(file) {
+		t.Fatal("NO_COLOR must disable forced color")
+	}
+
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("CLICOLOR", "0")
+	if colorEnabled(file) {
+		t.Fatal("CLICOLOR=0 must disable forced color")
+	}
+
+	t.Setenv("CLICOLOR", "")
+	if !colorEnabled(file) {
+		t.Fatal("FORCE_COLOR=1 must enable color for redirected output")
 	}
 }
