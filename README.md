@@ -1,26 +1,56 @@
 # colorgo
-`colorgo` is a wrapper to `go` command that colorizes output from `go build` and `go install`.
 
-# Installation
-```
-go get -u github.com/PhateValleyman/colorgo
+`colorgo` wraps the Go command and highlights source locations in diagnostics from `go build`, `go test`, and `go install`. Other Go subcommands are passed through unchanged, including their arguments, input, output streams, and exit status.
+
+## Requirements and installation
+
+Go 1.18 or newer is required. Install this fork's `main` branch with:
+
+```sh
+go install github.com/PhateValleyman/colorgo@main
 ```
 
-# Usage
-```bash
-colorgo build
+Make sure Go's install directory (usually `$(go env GOPATH)/bin`) is on your `PATH`.
+
+## Usage
+
+```sh
+colorgo build ./...
+colorgo test ./...
+colorgo test -json ./...
+colorgo install ./cmd/...
+colorgo env
 ```
 
-# alias
-`colorgo` changes nothing to sub-commands other than `go build` and  `go install`. So you can optionally define alias in your shell conf so that `go build` and  `go install` always prints colorized error message:
+Only source-location diagnostics from `build`, `test`, and `install` are colored; JSON and other output remain intact. Color is enabled only when the affected output stream is a compatible terminal. Set `NO_COLOR=1` to disable colors or `FORCE_COLOR=1` to force ANSI colors.
 
-bash: `~/.bashrc`
+The wrapper returns the underlying `go` command's exit status, so failed builds and tests remain failures in scripts and CI.
+
+## Build targets
+
+```sh
+make test
+make native
+make redmi   # Android ARM64
+make server  # Linux ARMv5
 ```
+
+The cross-build targets use Go's pure-Go toolchain and do not require an external C cross-compiler. Build outputs are written under `./bin/`.
+
+## Optional shell aliases
+
+Bash (`~/.bashrc`):
+
+```sh
 alias go=colorgo
 ```
 
-fish-shell: `~/.config/fish/config.fish`
-```
+Fish (`~/.config/fish/config.fish`):
+
+```fish
 alias go colorgo
 ```
 
+## License
+
+[BSD 3-Clause License](http://opensource.org/licenses/BSD-3-Clause)

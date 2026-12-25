@@ -1,5 +1,7 @@
 language: go
-script: go build
-sudo: false
-install:
-    - go get github.com/songgao/go.pipeline
+go:
+  - 1.18.x
+  - stable
+script:
+  - go test -mod=vendor ./...
+  - go build -mod=vendor ./...

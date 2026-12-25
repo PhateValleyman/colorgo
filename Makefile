@@ -1,26 +1,30 @@
-GO      = go
-STRIP   = strip
-PROG    = colorgo
-OUT     = ./bin/
-
+GO ?= go
+PROG ?= colorgo
+OUT ?= ./bin
 PREFIX ?= /data/data/com.termux/files/usr
 
-all:
+BUILD_FLAGS ?= -mod=vendor -trimpath
+LINK_FLAGS ?= -s -w
 
-redmi:
-	CGO_ENABLED=1 GOOS=android GOARCH=arm64 $(GO) build -mod=vendor -trimpath -v -x -o $(OUT)/$(PROG)-redmi
-	$(STRIP) $(OUT)/$(PROG)-redmi
+all: test native
 
-server:
-	CGO_ENABLED=1 GOOS=linux GOARCH=arm GOARM=5 $(GO) build -mod=vendor -trimpath -v -x -o $(OUT)/$(PROG)-server
-	$(STRIP) $(OUT)/$(PROG)-server
+test:
+	CGO_ENABLED=0 $(GO) test $(BUILD_FLAGS) ./...
 
 native:
-	$(GO) build -mod=vendor -trimpath -v -x -o $(OUT)/$(PROG)
-	$(STRIP) $(OUT)/$(PROG)
+	mkdir -p "$(OUT)"
+	CGO_ENABLED=0 $(GO) build $(BUILD_FLAGS) -ldflags "$(LINK_FLAGS)" -o "$(OUT)/$(PROG)" .
+
+redmi:
+	mkdir -p "$(OUT)"
+	CGO_ENABLED=0 GOOS=android GOARCH=arm64 $(GO) build $(BUILD_FLAGS) -ldflags "$(LINK_FLAGS)" -o "$(OUT)/$(PROG)-redmi" .
+
+server:
+	mkdir -p "$(OUT)"
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=5 $(GO) build $(BUILD_FLAGS) -ldflags "$(LINK_FLAGS)" -o "$(OUT)/$(PROG)-server" .
 
 uninstall:
-	rm -f $(OUT)/$(PROG)
-	rm -f $(PREFIX)/bin/$(PROG)
+	rm -f "$(OUT)/$(PROG)"
+	rm -f "$(PREFIX)/bin/$(PROG)"
 
-.PHONY: all redmi server native uninstall
+.PHONY: all test native redmi server uninstall

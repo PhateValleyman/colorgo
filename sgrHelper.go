@@ -1,17 +1,15 @@
 package main
 
 const (
-	RED  = "\x1b[38;05;1m"
-	BLUE = "\x1b[38;05;4m"
-
-	BOLD  = "\x1b[1m"
-	RESET = "\x1b[0m"
+	ansiRed   = "\x1b[1;31m"
+	ansiBlue  = "\x1b[1;34m"
+	ansiReset = "\x1b[0m"
 )
 
 func sgrBoldRed(text string) string {
-	return RED + BOLD + text + RESET
+	return ansiRed + text + ansiReset
 }
 
 func sgrBoldBlue(text string) string {
-	return BLUE + BOLD + text + RESET
+	return ansiBlue + text + ansiReset
 }
