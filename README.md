@@ -4,10 +4,10 @@
 
 ## Requirements and installation
 
-Go 1.18 or newer is required. Install this fork's `main` branch with:
+Go 1.18 or newer is required. Install the latest published version with:
 
 ```sh
-go install github.com/PhateValleyman/colorgo@main
+go install -trimpath github.com/PhateValleyman/colorgo@latest
 ```
 
 Make sure Go's install directory (usually `$(go env GOPATH)/bin`) is on your `PATH`.
