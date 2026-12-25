@@ -34,7 +34,7 @@ func TestColorizeGoBuildTrace(t *testing.T) {
 		{"modinfo", "modinfo \"example build metadata\"\n", sgrBoldMagenta("modinfo") + " \"example build metadata\"\n"},
 		{"mkdir", "mkdir -p $WORK/b001/exe/\n", sgrBoldGreen("mkdir") + " " + sgrBoldYellow("-p") + " " + sgrBoldBlue("$WORK/b001/exe/") + "\n"},
 		{"working directory", "cd /data/data/com.termux/files/home/project\n", sgrBoldGreen("cd") + " " + sgrBoldBlue("/data/data/com.termux/files/home/project") + "\n"},
-		{"linker environment", "GOROOT='' /data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link -o app\n", sgrBoldYellow("GOROOT=''") + " " + sgrBoldGreen("/data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link") + " " + sgrBoldYellow("-o") + " app\n"},
+		{"linker environment", "GOROOT='' /data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link -o app\n", colorizeAssignment("GOROOT=''") + " " + sgrBoldGreen("/data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link") + " " + sgrBoldYellow("-o") + " app\n"},
 		{"git status", "git status --porcelain\n", sgrBoldGreen("git") + " " + sgrBoldCyan("status") + " " + sgrBoldYellow("--porcelain") + "\n"},
 		{"git log with flags", "git log --format=%H:%ct -1\n", sgrBoldGreen("git") + " " + sgrBoldCyan("log") + " " + sgrBoldYellow("--format=%H:%ct") + " " + sgrBoldYellow("-1") + "\n"},
 		{"git global config option", "git -c log.showSignature=false log --no-decorate -1\n", sgrBoldGreen("git") + " " + sgrBoldYellow("-c") + " log.showSignature=false " + sgrBoldCyan("log") + " " + sgrBoldYellow("--no-decorate") + " " + sgrBoldYellow("-1") + "\n"},
