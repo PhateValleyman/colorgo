@@ -28,6 +28,24 @@ func TestColorizeDiagnostic(t *testing.T) {
 	}
 }
 
+func TestColorizeGoBuildTrace(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"packagefile", "packagefile internal/abi path=/data/data/com.termux/files/usr/lib/go/pkg/android_arm64/abi.a\n", sgrBoldCyan("packagefile") + " " + sgrBoldGreen("internal/abi") + " path=" + sgrBoldBlue("/data/data/com.termux/files/usr/lib/go/pkg/android_arm64/abi.a") + "\n"},
+		{"modinfo", "modinfo \"example build metadata\"\n", sgrBoldMagenta("modinfo") + " \"example build metadata\"\n"},
+		{"mkdir", "mkdir -p $WORK/b001/exe/\n", sgrBoldGreen("mkdir") + " " + sgrBoldBlue("-p $WORK/b001/exe/") + "\n"},
+		{"working directory", "cd /data/data/com.termux/files/home/project\n", sgrBoldGreen("cd") + " " + sgrBoldBlue("/data/data/com.termux/files/home/project") + "\n"},
+		{"linker environment", "GOROOT='' /data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link -o app\n", sgrBoldYellow("GOROOT=''") + " /data/data/com.termux/files/usr/lib/go/pkg/tool/android_arm64/link -o app\n"},
+		{"unknown trace preserved", "compile: unknown output\n", "compile: unknown output\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := colorizeDiagnostic(tt.in); got != tt.want {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestColorizeGoTestStatus(t *testing.T) {
 	cases := map[string]string{
 		"ok\t./pkg\t0.01s":          sgrBoldGreen("ok\t./pkg\t0.01s"),
@@ -71,7 +89,6 @@ func TestIsColorizingCommand(t *testing.T) {
 		}
 	}
 }
-
 
 func TestColorEnabledEnvironmentPrecedence(t *testing.T) {
 	file, err := os.Open(os.DevNull)
