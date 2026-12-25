@@ -7,35 +7,66 @@ import (
 	"strings"
 )
 
-// Go diagnostics can contain either file.go:line: message or
-// file.go:line:column: message. The path capture also handles drive letters
-// on Windows and colons earlier in a path.
+// Match Go source diagnostics with optional column numbers and Windows drive paths.
 var buildRE = regexp.MustCompile(`^(.+?\.go):([0-9]+)(?::([0-9]+))?:(.*)$`)
 
 func colorizeDiagnostic(line string) string {
-	ending := ""
-	switch {
-	case strings.HasSuffix(line, "\r\n"):
-		ending = "\r\n"
-		line = strings.TrimSuffix(line, ending)
-	case strings.HasSuffix(line, "\n"):
-		ending = "\n"
-		line = strings.TrimSuffix(line, ending)
-	case strings.HasSuffix(line, "\r"):
-		ending = "\r"
-		line = strings.TrimSuffix(line, ending)
-	}
-
-	matches := buildRE.FindStringSubmatch(line)
+	body, ending := splitLineEnding(line)
+	matches := buildRE.FindStringSubmatch(body)
 	if len(matches) == 0 {
-		return line + ending
+		return colorizeStatus(body) + ending
 	}
 
 	location := matches[2]
 	if matches[3] != "" {
 		location += ":" + matches[3]
 	}
-	return sgrBoldBlue(matches[1]) + ":" + sgrBoldRed(location) + ":" + matches[4] + ending
+	message := matches[4]
+	lowerMessage := strings.ToLower(message)
+	switch {
+	case strings.Contains(lowerMessage, "warning:"):
+		message = sgrBoldYellow(message)
+	case strings.Contains(lowerMessage, "note:"):
+		message = sgrBoldCyan(message)
+	case strings.Contains(lowerMessage, "error:"),
+		strings.Contains(lowerMessage, "syntax error"),
+		strings.Contains(lowerMessage, "undefined:"):
+		message = sgrBoldRed(message)
+	}
+	return sgrBoldBlue(matches[1]) + ":" + sgrBoldRed(location) + ":" + message + ending
+}
+
+func splitLineEnding(line string) (string, string) {
+	switch {
+	case strings.HasSuffix(line, "\r\n"):
+		return strings.TrimSuffix(line, "\r\n"), "\r\n"
+	case strings.HasSuffix(line, "\n"):
+		return strings.TrimSuffix(line, "\n"), "\n"
+	case strings.HasSuffix(line, "\r"):
+		return strings.TrimSuffix(line, "\r"), "\r"
+	default:
+		return line, ""
+	}
+}
+
+func colorizeStatus(line string) string {
+	switch {
+	case strings.HasPrefix(line, "ok\t"), strings.HasPrefix(line, "ok "),
+		line == "PASS", strings.HasPrefix(line, "PASS\t"),
+		strings.HasPrefix(line, "--- PASS:"):
+		return sgrBoldGreen(line)
+	case line == "FAIL", strings.HasPrefix(line, "FAIL\t"),
+		strings.HasPrefix(line, "FAIL "), strings.HasPrefix(line, "--- FAIL:"):
+		return sgrBoldRed(line)
+	case strings.HasPrefix(line, "?\t"), strings.HasPrefix(line, "? "),
+		strings.HasPrefix(line, "=== RUN "), strings.HasPrefix(line, "=== PAUSE "),
+		strings.HasPrefix(line, "=== CONT "):
+		return sgrBoldCyan(line)
+	case strings.HasPrefix(line, "--- SKIP:"):
+		return sgrBoldYellow(line)
+	default:
+		return line
+	}
 }
 
 func colorizeStream(in io.Reader, out io.Writer) error {
