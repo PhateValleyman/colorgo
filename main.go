@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -25,6 +27,10 @@ func run(args []string) int {
 	colorStderr := colorEnabled(os.Stderr)
 	if !colorStdout && !colorStderr {
 		return runDirect(cmd)
+	}
+	colorizeLine := colorizeDiagnostic
+	if len(args) >= 2 && args[0] == "mod" && args[1] == "vendor" {
+		colorizeLine = colorizeVendorOutputLine
 	}
 
 	var stdout, stderr io.ReadCloser
@@ -59,14 +65,14 @@ func run(args []string) int {
 		readers.Add(1)
 		go func() {
 			defer readers.Done()
-			outputErrors[0] = processOutput(stdout, os.Stdout)
+			outputErrors[0] = processOutput(stdout, os.Stdout, colorizeLine)
 		}()
 	}
 	if colorStderr {
 		readers.Add(1)
 		go func() {
 			defer readers.Done()
-			outputErrors[1] = processOutput(stderr, os.Stderr)
+			outputErrors[1] = processOutput(stderr, os.Stderr, colorizeLine)
 		}()
 	}
 
@@ -100,10 +106,12 @@ func isColorizingCommand(args []string) bool {
 	}
 
 	switch args[0] {
-	case "build", "test", "install", "get":
+	case "build", "install", "get":
+		return true
+	case "test":
 		// Preserve machine-readable output byte-for-byte.
 		for _, arg := range args[1:] {
-			if arg == "-json" || arg == "-json=true" {
+			if isJSONOutputFlag(arg) {
 				return false
 			}
 		}
@@ -121,6 +129,18 @@ func isColorizingCommand(args []string) bool {
 	default:
 		return false
 	}
+}
+
+func isJSONOutputFlag(arg string) bool {
+	if arg == "-json" || arg == "--json" {
+		return true
+	}
+	name, value, hasValue := strings.Cut(arg, "=")
+	if !hasValue || (name != "-json" && name != "--json") {
+		return false
+	}
+	enabled, err := strconv.ParseBool(value)
+	return err == nil && enabled
 }
 
 func colorEnabled(file *os.File) bool {
@@ -158,9 +178,9 @@ func commandExitCode(err error) int {
 	return 127
 }
 
-func processOutput(in io.Reader, out io.Writer) error {
+func processOutput(in io.Reader, out io.Writer, colorizeLine func(string) string) error {
 	if closer, ok := in.(io.Closer); ok {
 		defer closer.Close()
 	}
-	return colorizeStream(in, out)
+	return colorizeStreamWith(in, out, colorizeLine)
 }

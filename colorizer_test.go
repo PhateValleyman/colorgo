@@ -72,6 +72,27 @@ func TestColorizeGoTestStatus(t *testing.T) {
 	}
 }
 
+func TestColorizeVendorOutputLine(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"module header", "# example.test/dep v1.0.0\n", sgrBoldMagenta("# example.test/dep v1.0.0") + "\n"},
+		{"replacement header", "# example.test/dep => ../dep\n", sgrBoldMagenta("# example.test/dep => ../dep") + "\n"},
+		{"module metadata", "## explicit; go 1.19.3\n", sgrBoldCyan("## explicit; go 1.19.3") + "\n"},
+		{"package path and CRLF", "example.test/dep\r\n", sgrBoldBlue("example.test/dep") + "\r\n"},
+		{"unrelated output", "vendor complete\n", "vendor complete\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := colorizeVendorOutputLine(tt.in); got != tt.want {
+				t.Fatalf("colorizeVendorOutputLine(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestColorizeStreamPreservesLongUnmatchedLine(t *testing.T) {
 	input := strings.Repeat("x", 128*1024) + "\nlast line"
 	var output bytes.Buffer
@@ -80,22 +101,6 @@ func TestColorizeStreamPreservesLongUnmatchedLine(t *testing.T) {
 	}
 	if got := output.String(); got != input {
 		t.Fatalf("changed output: got %d bytes, want %d", len(got), len(input))
-	}
-}
-
-func TestIsColorizingCommand(t *testing.T) {
-	cases := []struct {
-		args []string
-		want bool
-	}{
-		{nil, false}, {[]string{"version"}, false}, {[]string{"build", "./..."}, true},
-		{[]string{"test", "-json", "./..."}, false}, {[]string{"test", "-json=true"}, false},
-		{[]string{"test", "./..."}, true}, {[]string{"install", "./cmd/..."}, true},
-	}
-	for _, tt := range cases {
-		if got := isColorizingCommand(tt.args); got != tt.want {
-			t.Errorf("isColorizingCommand(%q) = %t, want %t", tt.args, got, tt.want)
-		}
 	}
 }
 

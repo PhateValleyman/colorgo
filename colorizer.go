@@ -56,6 +56,24 @@ func colorizeGoBuildLine(line string) string {
 	}
 }
 
+// colorizeVendorOutputLine highlights the verbose module and package listing
+// emitted by `go mod vendor -v` without changing unrelated output.
+func colorizeVendorOutputLine(line string) string {
+	body, ending := splitLineEnding(line)
+	fields := strings.Fields(body)
+	switch {
+	case len(fields) >= 3 && fields[0] == "#" &&
+		(strings.HasPrefix(fields[2], "v") || fields[2] == "=>"):
+		return sgrBoldMagenta(body) + ending
+	case len(fields) >= 2 && fields[0] == "##":
+		return sgrBoldCyan(body) + ending
+	case len(fields) == 1 && looksLikePath(fields[0]):
+		return sgrBoldBlue(body) + ending
+	default:
+		return colorizeDiagnostic(line)
+	}
+}
+
 // colorizeShellCommand highlights recognized Go -x shell trace commands without
 // changing spacing, quoting, arguments, or unrecognized output.
 func colorizeShellCommand(line string) string {
@@ -288,11 +306,15 @@ func colorizeStatus(line string) string {
 }
 
 func colorizeStream(in io.Reader, out io.Writer) error {
+	return colorizeStreamWith(in, out, colorizeDiagnostic)
+}
+
+func colorizeStreamWith(in io.Reader, out io.Writer, colorizeLine func(string) string) error {
 	reader := bufio.NewReader(in)
 	for {
 		line, err := reader.ReadString('\n')
 		if len(line) > 0 {
-			if _, writeErr := io.WriteString(out, colorizeDiagnostic(line)); writeErr != nil {
+			if _, writeErr := io.WriteString(out, colorizeLine(line)); writeErr != nil {
 				return writeErr
 			}
 		}
