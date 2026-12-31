@@ -272,6 +272,16 @@ func colorizeStatus(line string) string {
 		return sgrBoldCyan(line)
 	case strings.HasPrefix(line, "--- SKIP:"):
 		return sgrBoldYellow(line)
+	case strings.HasPrefix(line, "go: downloading "), strings.HasPrefix(line, "go: finding "):
+		return sgrBoldMagenta(line)
+	case strings.HasPrefix(line, "go: found "), strings.HasPrefix(line, "go: added "):
+		return sgrBoldGreen(line)
+	case strings.HasPrefix(line, "go: upgraded "):
+		return sgrBoldCyan(line)
+	case strings.HasPrefix(line, "go: downgraded "), strings.HasPrefix(line, "go: warning:"):
+		return sgrBoldYellow(line)
+	case strings.HasPrefix(line, "go: removed "), strings.HasPrefix(line, "go: error:"):
+		return sgrBoldRed(line)
 	default:
 		return line
 	}
