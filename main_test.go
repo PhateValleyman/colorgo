@@ -31,3 +31,24 @@ func TestIsColorizingCommand(t *testing.T) {
 		})
 	}
 }
+
+func TestColorizeModuleStatus(t *testing.T) {
+	lines := []string{
+		"go: downloading example.com/module v1.2.3",
+		"go: finding module for package example.com/module",
+		"go: found example.com/module in example.com/module v1.2.3",
+		"go: added example.com/module v1.2.3",
+		"go: upgraded example.com/module v1.2.3 => v1.2.4",
+		"go: downgraded example.com/module v1.2.4 => v1.2.3",
+		"go: removed example.com/module v1.2.3",
+		"go: warning: example warning",
+		"go: error: example error",
+	}
+	for _, line := range lines {
+		t.Run(line, func(t *testing.T) {
+			if got := colorizeStatus(line); got == line {
+				t.Fatalf("colorizeStatus(%q) did not add color", line)
+			}
+		})
+	}
+}
