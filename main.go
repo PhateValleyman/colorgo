@@ -6,9 +6,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 )
 
 func main() {
@@ -28,10 +30,7 @@ func run(args []string) int {
 	if !colorStdout && !colorStderr {
 		return runDirect(cmd)
 	}
-	colorizeLine := colorizeDiagnostic
-	if len(args) >= 2 && args[0] == "mod" && args[1] == "vendor" {
-		colorizeLine = colorizeVendorOutputLine
-	}
+	colorizeLine := colorizerForCommand(args)
 
 	var stdout, stderr io.ReadCloser
 	var err error
@@ -58,6 +57,8 @@ func run(args []string) int {
 		fmt.Fprintf(os.Stderr, "colorgo: cannot run go: %v\n", err)
 		return 127
 	}
+	stopForwarding := forwardSignals(cmd.Process)
+	defer stopForwarding()
 
 	var readers sync.WaitGroup
 	var outputErrors [2]error
@@ -100,22 +101,57 @@ func runDirect(cmd *exec.Cmd) int {
 	return 0
 }
 
+// forwardSignals passes interrupt and termination signals to the go child so
+// it is not left running when colorgo itself is stopped from a script. In a
+// terminal both processes already share a process group, in which case the
+// extra signal is harmless. The returned function stops forwarding.
+func forwardSignals(process *os.Process) func() {
+	if process == nil {
+		return func() {}
+	}
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	done := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case sig := <-signals:
+				_ = process.Signal(sig)
+			case <-done:
+				return
+			}
+		}
+	}()
+	return func() {
+		signal.Stop(signals)
+		close(done)
+	}
+}
+
+// commandArgs strips the global -C flag that may precede the subcommand,
+// as in "go -C dir build ./...", so the subcommand can be recognized.
+func commandArgs(args []string) []string {
+	if len(args) >= 2 && args[0] == "-C" {
+		return args[2:]
+	}
+	if len(args) >= 1 && strings.HasPrefix(args[0], "-C=") {
+		return args[1:]
+	}
+	return args
+}
+
 func isColorizingCommand(args []string) bool {
+	args = commandArgs(args)
 	if len(args) == 0 {
 		return false
 	}
 
 	switch args[0] {
-	case "build", "install", "get":
-		return true
-	case "test":
-		// Preserve machine-readable output byte-for-byte.
-		for _, arg := range args[1:] {
-			if isJSONOutputFlag(arg) {
-				return false
-			}
-		}
-		return true
+	case "build", "install", "get", "test":
+		// Preserve machine-readable JSON output byte-for-byte. The build,
+		// install, and get commands accept the same -json build flag as
+		// test, so it must disable coloring for all of them.
+		return !hasJSONOutputFlag(args[1:])
 	case "mod":
 		if len(args) < 2 {
 			return false
@@ -129,6 +165,62 @@ func isColorizingCommand(args []string) bool {
 	default:
 		return false
 	}
+}
+
+// colorizerForCommand picks the line colorizer that matches the output the
+// selected go subcommand produces.
+func colorizerForCommand(args []string) func(string) string {
+	args = commandArgs(args)
+	if len(args) == 0 {
+		return colorizeDiagnostic
+	}
+	switch args[0] {
+	case "build", "install":
+		// Verbose builds print one package import path per line.
+		return colorizeBuildLine
+	case "mod":
+		if len(args) >= 2 {
+			switch args[1] {
+			case "vendor":
+				return colorizeVendorOutputLine
+			case "tidy":
+				return colorizeTidyLine
+			}
+		}
+	}
+	return colorizeDiagnostic
+}
+
+// valueFlags are go flags that take their value as the following argument,
+// so a following "-json" is that value rather than the JSON output flag.
+var valueFlags = map[string]bool{
+	"-asmflags": true, "-benchtime": true, "-buildvcs": true,
+	"-C": true, "-compiler": true, "-count": true, "-covermode": true,
+	"-coverpkg": true, "-coverprofile": true, "-cpu": true,
+	"-exec": true, "-fuzz": true, "-fuzzminimizetime": true,
+	"-fuzztime": true, "-gccgoflags": true, "-gcflags": true,
+	"-installsuffix": true, "-ldflags": true, "-list": true,
+	"-mod": true, "-modfile": true, "-o": true, "-overlay": true,
+	"-p": true, "-parallel": true, "-pkgdir": true, "-run": true,
+	"-bench": true, "-shuffle": true, "-skip": true, "-tags": true,
+	"-timeout": true, "-toolexec": true, "-workfile": true,
+}
+
+func hasJSONOutputFlag(args []string) bool {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			// Everything after -- is a package or program argument.
+			return false
+		}
+		if isJSONOutputFlag(arg) {
+			return true
+		}
+		if valueFlags[arg] && i+1 < len(args) {
+			i++ // Skip the flag value.
+		}
+	}
+	return false
 }
 
 func isJSONOutputFlag(arg string) bool {
@@ -169,6 +261,9 @@ func forceColor(value string) bool {
 func commandExitCode(err error) int {
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
+		if code, ok := signalExitCode(exitErr.ProcessState); ok {
+			return code
+		}
 		if code := exitErr.ExitCode(); code >= 0 {
 			return code
 		}

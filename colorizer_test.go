@@ -130,3 +130,93 @@ func TestColorEnabledEnvironmentPrecedence(t *testing.T) {
 		t.Fatal("FORCE_COLOR=1 must enable color for redirected output")
 	}
 }
+
+func TestColorizeBuildPackageList(t *testing.T) {
+	for _, line := range []string{
+		"fmt\n",
+		"net/http\n",
+		"example.test/app/cmd/hello\n",
+		"command-line-arguments\n",
+	} {
+		if got, want := colorizeBuildLine(line), sgrBoldBlue(strings.TrimSuffix(line, "\n"))+"\n"; got != want {
+			t.Errorf("colorizeBuildLine(%q) = %q, want %q", line, got, want)
+		}
+	}
+	// Diagnostics still go through the diagnostic colorizer.
+	in := "./main.go:3: undefined: missing\n"
+	if got := colorizeBuildLine(in); got != colorizeDiagnostic(in) {
+		t.Errorf("colorizeBuildLine(%q) = %q, want diagnostic coloring", in, got)
+	}
+}
+
+func TestColorizeTidyDiff(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"diff current/go.mod tidy/go.mod\n", sgrBoldMagenta("diff current/go.mod tidy/go.mod") + "\n"},
+		{"--- current/go.mod\n", sgrBoldRed("--- current/go.mod") + "\n"},
+		{"+++ tidy/go.mod\n", sgrBoldGreen("+++ tidy/go.mod") + "\n"},
+		{"@@ -1,3 +1,5 @@\n", sgrBoldCyan("@@ -1,3 +1,5 @@") + "\n"},
+		{"+require example.test/dep v1.0.0\n", sgrBoldGreen("+require example.test/dep v1.0.0") + "\n"},
+		{"-require example.test/dep v0.9.0\n", sgrBoldRed("-require example.test/dep v0.9.0") + "\n"},
+		{" go 1.21\n", " go 1.21\n"},
+		{" module example.test/app\n", " module example.test/app\n"},
+	}
+	for _, tt := range tests {
+		if got := colorizeTidyLine(tt.in); got != tt.want {
+			t.Errorf("colorizeTidyLine(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}
+
+func TestColorizeTestAndModuleExtras(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"indented subtest pass", "    --- PASS: TestSub/child (0.00s)\n", "    " + sgrBoldGreen("--- PASS: TestSub/child (0.00s)") + "\n"},
+		{"indented subtest fail", "    --- FAIL: TestSub/bad (0.00s)\n", "    " + sgrBoldRed("--- FAIL: TestSub/bad (0.00s)") + "\n"},
+		{"indented diagnostic", "    app_test.go:12: not today\n", "    " + sgrBoldBlue("app_test.go") + ":" + sgrBoldRed("12") + ": not today\n"},
+		{"panic", "panic: boom [recovered, repanicked]\n", sgrBoldRed("panic: boom [recovered, repanicked]") + "\n"},
+		{"goroutine", "goroutine 21 [running]:\n", sgrBoldYellow("goroutine 21 [running]:") + "\n"},
+		{"stack frame", "\t/home/user/app/main.go:9 +0x25\n", "\t" + sgrBoldBlue("/home/user/app/main.go") + ":" + sgrBoldRed("9") + " +0x25\n"},
+		{"coverage full", "coverage: 100.0% of statements\n", sgrBoldCyan("coverage: ") + sgrBoldGreen("100.0%") + " of statements\n"},
+		{"coverage zero", "\texample.test/app/cmd/hello\t\tcoverage: 0.0% of statements\n", "\t" + sgrBoldCyan("example.test/app/cmd/hello\t\tcoverage: ") + sgrBoldYellow("0.0%") + " of statements\n"},
+		{"exit status", "exit status 1\n", sgrBoldRed("exit status 1") + "\n"},
+		{"benchmark", "BenchmarkMessage-8   \t1000\t 123 ns/op\n", sgrBoldCyan("BenchmarkMessage-8") + "   \t1000\t 123 ns/op\n"},
+		{"bench header", "goos: linux\n", sgrBoldCyan("goos:") + " linux\n"},
+		{"package header", "# example.test/app\n", sgrBoldCyan("# example.test/app") + "\n"},
+		{"vet header", "# [example.test/app]\n", sgrBoldCyan("# [example.test/app]") + "\n"},
+		{"module fetch ok", "# get https://proxy.golang.org/example.test/dep/@v/v1.0.0.info: 200 OK (0.681s)\n", sgrBoldCyan("# get") + " " + sgrBoldBlue("https://proxy.golang.org/example.test/dep/@v/v1.0.0.info") + ": " + sgrBoldGreen("200 OK (0.681s)") + "\n"},
+		{"module fetch missing", "# get https://proxy.golang.org/example.test/@v/v1.0.0.info: 404 Not Found (0.777s)\n", sgrBoldCyan("# get") + " " + sgrBoldBlue("https://proxy.golang.org/example.test/@v/v1.0.0.info") + ": " + sgrBoldYellow("404 Not Found (0.777s)") + "\n"},
+		{"module lock", "# lock /tmp/cache/vcs/abc.lock\n", sgrBoldCyan("# lock") + " " + sgrBoldBlue("/tmp/cache/vcs/abc.lock") + "\n"},
+		{"module error", "go: example.test/missing@latest: unrecognized import path\n", sgrBoldRed("go: example.test/missing@latest: unrecognized import path") + "\n"},
+		{"module info", "go: no dependencies to vendor\n", sgrBoldCyan("go: no dependencies to vendor") + "\n"},
+		{"tidy unused", "unused github.com/pkg/errors\n", sgrBoldYellow("unused github.com/pkg/errors") + "\n"},
+		{"module error continuation", "\texample.test/missing/pkg: cannot find module providing package example.test/missing/pkg\n", "\t" + sgrBoldBlue("example.test/missing/pkg") + ": " + sgrBoldRed("cannot find module providing package example.test/missing/pkg") + "\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := colorizeDiagnostic(tt.in); got != tt.want {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestColorizeCompoundShellTrace(t *testing.T) {
+	in := "cd /tmp/cache/vcs/abc; git ls-remote -q https://github.com/pkg/errors\n"
+	want := sgrBoldGreen("cd") + " " + sgrBoldBlue("/tmp/cache/vcs/abc") + sgrBoldMagenta(";") +
+		" " + sgrBoldGreen("git") + " " + sgrBoldCyan("ls-remote") + " " + sgrBoldYellow("-q") +
+		" " + sgrBoldBlue("https://github.com/pkg/errors") + "\n"
+	if got := colorizeDiagnostic(in); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestColorizeLeavesNonTraceGoAndGitLines(t *testing.T) {
+	for _, line := range []string{
+		"go 1.21\n",
+		"git is great\n",
+		"module example.test/app\n",
+	} {
+		if got := colorizeDiagnostic(line); got != line {
+			t.Errorf("colorizeDiagnostic(%q) = %q, want unchanged", line, got)
+		}
+	}
+}

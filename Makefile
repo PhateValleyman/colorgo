@@ -3,7 +3,7 @@ PROG ?= colorgo
 OUT ?= ./bin
 PREFIX ?= /data/data/com.termux/files/usr
 
-BUILD_FLAGS ?= -v -x -mod=vendor -trimpath
+BUILD_FLAGS ?= -v -x -trimpath
 LINK_FLAGS ?= -s -w
 
 all: test native
