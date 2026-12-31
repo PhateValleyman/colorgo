@@ -98,8 +98,9 @@ func isColorizingCommand(args []string) bool {
 	if len(args) == 0 {
 		return false
 	}
+
 	switch args[0] {
-	case "build", "test", "install":
+	case "build", "test", "install", "get":
 		// Preserve machine-readable output byte-for-byte.
 		for _, arg := range args[1:] {
 			if arg == "-json" || arg == "-json=true" {
@@ -107,6 +108,16 @@ func isColorizingCommand(args []string) bool {
 			}
 		}
 		return true
+	case "mod":
+		if len(args) < 2 {
+			return false
+		}
+		switch args[1] {
+		case "tidy", "vendor":
+			return true
+		default:
+			return false
+		}
 	default:
 		return false
 	}
